@@ -55,3 +55,11 @@ class CSVManager:
 
     def get_tag_info(self, tag_name):
         return self.tags_db.get(tag_name.strip())
+    
+    def reindex_ids(self):
+        sorted_tags = sorted(self.tags_db.values(), key=lambda x: int(x.get('id', 999999)))
+        
+        for new_id, tag_data in enumerate(sorted_tags, start=1):
+            self.tags_db[tag_data['tag']]['id'] = str(new_id)
+            
+        self._save_db()

@@ -1,6 +1,6 @@
 CATEGORIES = [
-    "quality", "character", "outfit", "gesture", "background",
-    "camera", "image composition", "pose", "rating", "lora", "unknown"
+    "quality", "rating", "character", "outfit", "pose", "gesture",
+    "background", "camera", "image composition", "lora", "nsfw", "negative", "unknown"
 ]
 
 MODELS = [

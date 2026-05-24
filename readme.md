@@ -23,8 +23,6 @@ Designed for fast workflow, duplicate detection, and tag normalization — with 
 
 ## 🖥️ Screenshot
 
-> UI preview will be added soon
-
 ![Prompt Cleaner Screenshot](https://i.postimg.cc/wjFy9665/Prompt-Creaner-SCNST.jpg)
 
 ---
