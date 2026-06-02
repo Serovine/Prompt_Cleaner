@@ -7,11 +7,14 @@ from ui.tag_badge import TagBadge
 from ui.flow_layout import FlowLayout
 from ui.tag_editor_dialog import TagEditorDialog
 from ui.prompt_input import PromptInput
-from ui.database_view import DatabaseViewDialog
+from ui.database_view import DatabaseViewWidget 
+from ui.preset_dialogs import SavePresetDialog, LoadPresetDialog
+from ui.structure import ImagePromptStructureDialog
 
 from core.parser import parse_prompt, count_tags
 from core.duplicate_checker import find_duplicates
 from core.normalizer import normalize_tag
+from core.danbooru import DanbooruPasteDialog
 import os
 import sys
 from PySide6.QtGui import QIcon
@@ -20,7 +23,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Prompt Cleaner")
-        self.resize(1000, 850)
+        self.resize(900, 850)
         self.setStyleSheet("""
             QMainWindow {
                 background-color: #12141A;
@@ -57,6 +60,7 @@ class MainWindow(QMainWindow):
         self.csv_manager = CSVManager("data/tag_list.csv")
         self.active_tags = []
         self.init_ui()
+
     def resource_path(self, relative_path):
         try:
             base_path = sys._MEIPASS
@@ -88,7 +92,12 @@ class MainWindow(QMainWindow):
         main_widget = QWidget()
         self.setCentralWidget(main_widget)
         
-        main_layout = QVBoxLayout(main_widget)
+        self.master_layout = QHBoxLayout(main_widget)
+        self.master_layout.setContentsMargins(0, 0, 0, 0)
+        self.master_layout.setSpacing(0)
+
+        left_container = QWidget()
+        main_layout = QVBoxLayout(left_container)
         main_layout.setContentsMargins(20, 20, 20, 20)
         main_layout.setSpacing(15)
 
@@ -99,6 +108,27 @@ class MainWindow(QMainWindow):
         
         top_header_layout.addStretch()
         
+        # 1. LOAD PRESET
+        self.load_preset_btn = QPushButton("📂 LOAD")
+        self.load_preset_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.load_preset_btn.setStyleSheet("""
+            QPushButton { background-color: #FF9800; color: white; border-radius: 4px; padding: 6px 12px; font-weight: bold; }
+            QPushButton:hover { background-color: #F57C00; }
+        """)
+        self.load_preset_btn.clicked.connect(self.open_load_preset)
+        top_header_layout.addWidget(self.load_preset_btn)
+
+        # 2. SAVE PRESET
+        self.save_preset_btn = QPushButton("💾 SAVE")
+        self.save_preset_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.save_preset_btn.setStyleSheet("""
+            QPushButton { background-color: #607D8B; color: white; border-radius: 4px; padding: 6px 12px; font-weight: bold; }
+            QPushButton:hover { background-color: #546E7A; }
+        """)
+        self.save_preset_btn.clicked.connect(self.open_save_preset)
+        top_header_layout.addWidget(self.save_preset_btn)
+
+        # 3. DATABASE
         self.db_btn = QPushButton("⚙️ TAG DATABASE")
         self.db_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.db_btn.setStyleSheet("""
@@ -113,10 +143,6 @@ class MainWindow(QMainWindow):
         self.prompt_input = PromptInput("Paste your POSITIVE prompt here...", max_height=200)
         main_layout.addWidget(self.prompt_input)
 
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(10)
-
-        # --- Negative Prompt Section ---
         neg_label = QLabel("🚩 Negative Prompt")
         neg_label.setStyleSheet("font-size: 14px; font-weight: bold; color: #CCCCCC;")
         main_layout.addWidget(neg_label)
@@ -156,28 +182,38 @@ class MainWindow(QMainWindow):
 
         header_layout = QHBoxLayout()
         
-        header_layout = QHBoxLayout()
-        
         self.tag_count_label = QLabel("Positive Tags : 0")
         self.tag_count_label.setStyleSheet("""
             QLabel {
-                background-color: #1E3B22;
-                color: #4CAF50;
-                border: 1px solid #4CAF50;
-                border-radius: 6px;
-                padding: 6px 12px;
-                font-size: 14px;
-                font-weight: bold;
+                background-color: #1E3B22; color: #4CAF50; border: 1px solid #4CAF50;
+                border-radius: 6px; padding: 6px 12px; font-size: 14px; font-weight: bold;
             }
         """)
         header_layout.addWidget(self.tag_count_label)
-        
         header_layout.addStretch()
 
-        self.rearrange_btn = QPushButton("🔄 Rearrange")
+        self.paste_btn = QPushButton("📋 Danbooru PASTE")
+        self.paste_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.paste_btn.setStyleSheet("""
+            QPushButton { background-color: #008080; color: white; border-radius: 4px; padding: 6px 12px; font-weight: bold; }
+            QPushButton:hover { background-color: #008080; }
+        """)
+        self.paste_btn.clicked.connect(self.open_danbooru_paste)
+        header_layout.addWidget(self.paste_btn)
+
+        self.structure_btn = QPushButton("🔎 STRUCTURE")
+        self.structure_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.structure_btn.setStyleSheet("""
+            QPushButton { background-color: #00BCD4; color: white; border-radius: 4px; padding: 6px 12px; font-weight: bold; }
+            QPushButton:hover { background-color: #26C6DA; }
+        """)
+        self.structure_btn.clicked.connect(self.open_structure_window)
+        header_layout.addWidget(self.structure_btn)
+
+        self.rearrange_btn = QPushButton("🔄 ReARRANGE")
         self.rearrange_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.rearrange_btn.setStyleSheet("""
-            QPushButton { background-color: #673AB7; color: white; border-radius: 4px; padding: 6px 12px; font-weight: bold; margin-right: 5px; }
+            QPushButton { background-color: #673AB7; color: white; border-radius: 4px; padding: 6px 12px; font-weight: bold; }
             QPushButton:hover { background-color: #5E35B1; }
         """)
         self.rearrange_btn.clicked.connect(self.rearrange_tags)
@@ -201,11 +237,8 @@ class MainWindow(QMainWindow):
         self.new_tag_input.setPlaceholderText("Type new tag here...")
         self.new_tag_input.setStyleSheet("""
             QLineEdit {
-                background-color: #2D2D2D; 
-                border: 1px solid #555555; 
-                border-radius: 4px; 
-                padding: 6px; 
-                color: white; 
+                background-color: #2D2D2D; border: 1px solid #555555; 
+                border-radius: 4px; padding: 6px; color: white; 
             }
             QLineEdit:focus { border: 1px solid #FF9800; }
         """)
@@ -231,13 +264,7 @@ class MainWindow(QMainWindow):
 
         scroll_area = QScrollArea()
         scroll_area.setWidgetResizable(True)
-        scroll_area.setStyleSheet("""
-            QScrollArea { 
-                border: 1px solid #444444; 
-                border-radius: 8px; 
-                background-color: #252525; 
-            }
-        """)
+        scroll_area.setStyleSheet("QScrollArea { border: 1px solid #444444; border-radius: 8px; background-color: #252525; }")
 
         self.scroll_widget = QWidget()
         self.scroll_widget.setStyleSheet("background-color: transparent;")
@@ -245,6 +272,24 @@ class MainWindow(QMainWindow):
         self.flow_layout = FlowLayout(self.scroll_widget, margin=15, h_spacing=10, v_spacing=10)
         scroll_area.setWidget(self.scroll_widget)
         main_layout.addWidget(scroll_area)
+
+        self.master_layout.addWidget(left_container)
+        self.db_widget = DatabaseViewWidget(self.csv_manager, self)
+        self.db_widget.setFixedWidth(600) 
+        self.db_widget.hide()
+        
+        self.master_layout.addWidget(self.db_widget)
+
+    def open_database_view(self):
+        if self.db_widget.isHidden():
+            self.db_widget.show()
+            self.resize(self.width() + 400, self.height())
+        else:
+            self.db_widget.hide()
+            self.resize(self.width() - 400, self.height())
+            
+        self.setup_completer()
+        self.display_tags()
 
     def process_prompt(self):
         raw_text = self.prompt_input.toPlainText()
@@ -287,7 +332,6 @@ class MainWindow(QMainWindow):
     def display_tags(self):
         self.clear_flow_layout()
 
-        # แยกนับเฉพาะ Positive Tags
         pos_raw_tags = []
         for item in self.active_tags:
             info = self.csv_manager.get_tag_info(item["clean"])
@@ -298,18 +342,12 @@ class MainWindow(QMainWindow):
 
         total_count = count_tags(pos_raw_tags)
 
-        # อัปเดตป้ายเตือนถ้าเกิน 75 Tags
         if total_count > 75:
             self.tag_count_label.setText(f"Positive Tags : {total_count}  ( ⚠ Exceeds 75 Limit )")
             self.tag_count_label.setStyleSheet("""
                 QLabel {
-                    background-color: #3B1C1C;
-                    color: #FF5252;
-                    border: 1px solid #FF5252;
-                    border-radius: 6px;
-                    padding: 6px 12px;
-                    font-size: 14px;
-                    font-weight: bold;
+                    background-color: #3B1C1C; color: #FF5252; border: 1px solid #FF5252;
+                    border-radius: 6px; padding: 6px 12px; font-size: 14px; font-weight: bold;
                 }
             """)
             warning_msg = (
@@ -322,18 +360,12 @@ class MainWindow(QMainWindow):
             self.tag_count_label.setText(f"Positive Tags : {total_count}")
             self.tag_count_label.setStyleSheet("""
                 QLabel {
-                    background-color: #1E3B22;
-                    color: #4CAF50;
-                    border: 1px solid #4CAF50;
-                    border-radius: 6px;
-                    padding: 6px 12px;
-                    font-size: 14px;
-                    font-weight: bold;
+                    background-color: #1E3B22; color: #4CAF50; border: 1px solid #4CAF50;
+                    border-radius: 6px; padding: 6px 12px; font-size: 14px; font-weight: bold;
                 }
             """)
             self.tag_count_label.setToolTip("")
 
-        # โค้ดเดิมสำหรับดึง Badge ลงไปแสดงผล
         for i, item in enumerate(self.active_tags):
             info = self.csv_manager.get_tag_info(item["clean"])
             if info:
@@ -352,14 +384,22 @@ class MainWindow(QMainWindow):
 
     def rearrange_tags(self):
         category_order = {
-            "quality": 1, "rating": 2, "character": 3, "outfit": 4, 
-            "pose": 5, "gesture": 6, "background": 7, "image composition": 8, 
-            "camera": 9, "nsfw": 10, "unknown": 11, "lora": 12, "negative": 13
+            "quality control": 1, "rating": 2, "style": 3, "character": 4, 
+            "appearance": 5, "face tags": 6, "attire": 7, "posture": 8, 
+            "gesture": 9, "backgrounds": 10, "location": 11, "composition": 12, 
+            "non-human": 13, "object": 14, "general": 15, "nsfw": 16, 
+            "lora": 17, "unknown": 18, "negative": 99
         }
+
         subcategory_order = {
-            "quality": {"score": 1, "size": 2, "style": 3, "year": 4},
-            "character": {"person count": 1, "name": 2, "eyes": 3, "hair": 4, "body": 5},
-            "outfit": {"head": 1, "face": 2, "full body": 3, "upper body": 4, "low body": 5, "leg wear": 6, "accessories": 7}
+            "quality control": {"score": 1, "quality": 2, "size": 3},
+            "style": {"format": 1, "year": 2, "art style": 3, "art years": 4, "aesthetics": 5, "atmosphere": 6, "techniques": 7, "light effect": 8},
+            "character": {"person count": 1, "looks": 2, "body": 3, "race": 4, "occupation": 5},
+            "appearance": {"eyes color": 1, "eyes focus": 2, "eyes tag": 3, "hair color": 4, "hair length": 5, "hair texture": 6, "hair style": 7, "hair front": 8, "hair parts": 9, "hair buns": 10, "braids": 11, "ears": 12, "mouth parts": 13},
+            "face tags": {"face parts": 1, "emotion": 2, "smile": 3, "mouth": 4},
+            "attire": {"fashion": 1, "styles": 2, "uniform": 3, "fullbody": 4, "tradition": 5, "headwears": 6, "eyewears": 7, "topwears": 8, "neck": 9, "bottomwears": 10, "legwears": 11, "footwear": 12, "hand": 13, "limb": 14, "accessories": 15, "skin exposure": 16},
+            "posture": {"basic": 1, "body move": 2, "body pose": 3, "head pose": 4, "torso pose": 5, "arm pose": 6, "low body pose": 7, "knee location": 8, "foot position": 9},
+            "composition": {"view angle": 1, "perspective": 2, "composition": 3, "lighting": 4, "border": 5, "frame shot": 6}
         }
 
         def sort_key(item):
@@ -367,8 +407,8 @@ class MainWindow(QMainWindow):
             info = self.csv_manager.get_tag_info(clean_tag)
             
             if info:
-                cat = info.get("category", "unknown").lower()
-                subcat = info.get("subcategory", "none").lower()
+                cat = info.get("category", "unknown").lower().strip()
+                subcat = info.get("subcategory", "none").lower().strip()
             else:
                 cat = "unknown"
                 subcat = "none"
@@ -472,8 +512,56 @@ class MainWindow(QMainWindow):
         self.prompt_input.setPlainText(", ".join(pos_exports))
         self.negative_input.setPlainText(", ".join(neg_exports))
 
-    def open_database_view(self):
-        dialog = DatabaseViewDialog(self.csv_manager, self)
+    def open_save_preset(self):
+        pos_text = self.prompt_input.toPlainText().strip()
+        neg_text = self.negative_input.toPlainText().strip()
+        
+        if not pos_text and not neg_text:
+            QMessageBox.warning(self, "Warning", "Your prompt is empty. Nothing to save!")
+            return
+
+        dialog = SavePresetDialog(pos_text, neg_text, self)
         dialog.exec()
-        self.setup_completer()
-        self.display_tags()
+
+    def open_load_preset(self):
+        # check textbox
+        current_pos = self.prompt_input.toPlainText().strip()
+        current_neg = self.negative_input.toPlainText().strip()
+
+        dialog = LoadPresetDialog(self)
+        if dialog.exec():
+            if current_pos or current_neg:
+                reply = QMessageBox.warning(
+                    self, "Overwrite Warning",
+                    "Loading a preset will overwrite your current prompts.\nAre you sure you want to proceed?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No
+                )
+                if reply == QMessageBox.StandardButton.No:
+                    return # No
+
+            # Yes
+            self.prompt_input.setPlainText(dialog.loaded_pos)
+            self.negative_input.setPlainText(dialog.loaded_neg)
+            self.process_prompt()
+
+    def open_danbooru_paste(self):
+        dialog = DanbooruPasteDialog(self)
+        if dialog.exec():
+            new_tags = dialog.get_tags()
+            if new_tags:
+                current_prompt = self.prompt_input.toPlainText().strip()
+                
+                if current_prompt:
+                    if not current_prompt.endswith(","):
+                        current_prompt += ","
+                    self.prompt_input.setPlainText(current_prompt + new_tags)
+                else:
+                    self.prompt_input.setPlainText(new_tags)
+                    
+                if hasattr(self, 'process_prompt'):
+                    self.process_prompt()
+    
+    def open_structure_window(self):
+        dialog = ImagePromptStructureDialog(self)
+        dialog.exec()

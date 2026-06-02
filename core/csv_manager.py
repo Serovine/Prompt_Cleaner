@@ -5,7 +5,7 @@ class CSVManager:
     def __init__(self, filepath="data/tag_list.csv"):
         self.filepath = filepath
         self.tags_db = {} 
-        self.headers = ["id", "tag", "category", "subcategory", "model"]
+        self.headers = ['id', 'tag', 'category', 'subcategory', 'model', 'is_favorite']
         self.load_csv()
 
     def load_csv(self):
@@ -15,12 +15,16 @@ class CSVManager:
         with open(self.filepath, mode='r', encoding='utf-8-sig') as f:
             reader = csv.DictReader(f)
             for row in reader:
+                    
                 self.tags_db[row['tag']] = row
 
     def save_csv(self):
         os.makedirs(os.path.dirname(self.filepath), exist_ok=True)
+        
+        fieldnames = ['id', 'tag', 'category', 'subcategory', 'model', 'is_favorite']
+        
         with open(self.filepath, mode='w', encoding='utf-8-sig', newline='') as f:
-            writer = csv.DictWriter(f, fieldnames=self.headers)
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
             
             sorted_tags = sorted(self.tags_db.values(), key=lambda x: int(x['id']))
@@ -31,20 +35,19 @@ class CSVManager:
             return 1
         return max([int(row['id']) for row in self.tags_db.values()]) + 1
 
-    def add_or_update_tag(self, tag_name, category="unknown", subcategory="", model="all"):
-        tag_name = tag_name.strip()
-        if tag_name in self.tags_db:
-            self.tags_db[tag_name]['category'] = category
-            self.tags_db[tag_name]['subcategory'] = subcategory
-            self.tags_db[tag_name]['model'] = model
-        else:
-            self.tags_db[tag_name] = {
-                "id": str(self.get_next_id()),
-                "tag": tag_name,
-                "category": category,
-                "subcategory": subcategory,
-                "model": model
-            }
+    def add_or_update_tag(self, tag, category, subcategory, model, is_favorite="False"):
+        new_id = str(len(self.tags_db) + 1)
+        if tag in self.tags_db:
+            new_id = self.tags_db[tag]['id']
+            
+        self.tags_db[tag] = {
+            'id': new_id,
+            'tag': tag,
+            'category': category,
+            'subcategory': subcategory,
+            'model': model,
+            'is_favorite': is_favorite
+        }
         self.save_csv()
 
     def delete_tag(self, tag_name):
